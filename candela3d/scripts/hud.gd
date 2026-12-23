@@ -38,23 +38,25 @@ func _dessiner() -> void:
 	if duo and a and not a.vivant and not Jeu.locaux().is_empty() and p.phase == Principal.Phase.JEU: hud.draw_rect(Rect2(Vector2.ZERO, s), Color(0, 0, 0, smoothstep(0.5, 1.3, j.mort_t)))
 	# Manche et vivants
 	var vie := Jeu.vivants().size(); _txt("MANCHE %d" % p.manche, Vector2(40, 52), 22, DOUX); _txt("%d EN VIE" % vie, Vector2(40, 82), 28, CLAIR)
+	if Reseau.en_match and Reseau.ping > 0: _txt("%d ms" % Reseau.ping, Vector2(40, s.y - 118), 17, DOUX)
 	var y := 108.0
 	for q in p.participants:
 		if p.scores[q.nom] > 0: _txt("%s  %s" % ["●".repeat(p.scores[q.nom]), q.nom], Vector2(40, y + 6), 19, p.couleur(q)); y += 24
 	if p.phase == Principal.Phase.JEU:
 		var reste := Principal.NUIT - p.t
 		if reste > 0.0 and reste < 15.0: _txt("LE COURANT REVIENT DANS %d" % ceili(reste), Vector2(cx, haut), 24, AMBRE, C)
-		elif reste <= 0.0 and p._rallumees < Carte.RALLUMAGE.size(): _txt("LE BÂTIMENT SE RALLUME · %s" % Carte.SALLES[Carte.RALLUMAGE[p._rallumees]].nom.to_upper(), Vector2(cx, haut), 24, AMBRE, C)
+		elif reste <= 0.0 and p._rallumees < p.carte.rallumage.size(): _txt("LE COURANT REVIENT · %s" % p.carte.zones[p.carte.rallumage[p._rallumees]].nom.to_upper(), Vector2(cx, haut), 24, AMBRE, C)
 	y = 50.0
 	for m in _morts:
 		var c := Color(CLAIR if m.moi else DOUX, minf(1.0, m.t) * (1.0 if m.moi else 0.6)); _txt("%s  %s  %s" % [m.p, "▸ TÊTE ▸" if m.tete else "▸", m.v], Vector2(s.x - 40, y), 22, c, D); y += 28
 	if p.phase == Principal.Phase.DECOMPTE:
 		_txt(str(ceili(p.t)), Vector2(cx, s.y * 0.42), 120, CLAIR, C, gras); _txt("VOIR SANS ÊTRE VU", Vector2(cx, s.y * 0.42 + 44), 26, DOUX, C)
+	if p.phase == Principal.Phase.ATTENTE: _txt("EN ATTENTE DE L'ADVERSAIRE", Vector2(cx, s.y * 0.42), 40, DOUX, C)
 	if p.phase == Principal.Phase.FIN_MANCHE:
 		var moi := a != null and p.gagnant == a.indicatif; _txt("MANCHE GAGNÉE" if moi else "%s L'EMPORTE" % p.gagnant.to_upper() if p.gagnant != "" else "MANCHE NULLE", Vector2(cx, s.y * 0.40), 72, AMBRE if moi else CLAIR, C, gras)
 	if a == null: return
 	if not a.vivant:
-		if p.phase == Principal.Phase.JEU: _txt("ABATTU", Vector2(cx, s.y - 96), 46, ROUGE, C, gras); _txt("ESPACE : ACCÉLÉRER LA FIN DE LA MANCHE" if Jeu.locaux().is_empty() else "ATTENDEZ LA MANCHE SUIVANTE", Vector2(cx, s.y - 62), 20, DOUX, C)
+		if p.phase == Principal.Phase.JEU: _txt("ABATTU", Vector2(cx, s.y - 96), 46, ROUGE, C, gras); _txt("%s : ACCÉLÉRER LA FIN DE LA MANCHE" % Jeu.nom_de(Jeu.liaison("passer", "manette" if j._manette else "clavier1")).to_upper() if Jeu.locaux().is_empty() else "ATTENDEZ LA MANCHE SUIVANTE", Vector2(cx, s.y - 62), 20, DOUX, C)
 		return
 	_oeil(Vector2(cx, s.y - 58)); _reticule(a, s)
 	# Vie, à gauche ; munitions, à droite

@@ -17,6 +17,7 @@ Jeu="*res://scripts/jeu.gd"
 Lumiere="*res://scripts/lumiere.gd"
 Sons="*res://scripts/sons.gd"
 Effets="*res://scripts/effets.gd"
+Reseau="*res://scripts/reseau.gd"
 
 [display]
 

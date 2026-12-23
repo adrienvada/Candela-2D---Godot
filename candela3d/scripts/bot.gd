@@ -118,9 +118,9 @@ func _combattre(dt: float, c: Commande) -> float:
 ## Tant qu'il fait noir, n'importe où ; ensuite vers ce qui reste d'ombre ; à la fin, vers les autres.
 func _destination() -> Vector3:
 	var noires: Array[int] = []
-	for i in Carte.SALLES.size():
-		if not Jeu.carte.lampes.any(func(l: Dictionary) -> bool: return l.salle == i and l.actif): noires.append(i)
-	if noires.size() == Carte.SALLES.size(): return Jeu.carte.point_au_hasard()
+	for i in Jeu.carte.zones.size():
+		if not Jeu.carte.lampes.any(func(l: Dictionary) -> bool: return l.zone == i and l.actif): noires.append(i)
+	if noires.size() == Jeu.carte.zones.size(): return Jeu.carte.point_au_hasard()
 	if not noires.is_empty(): return Jeu.carte.point_au_hasard(noires.pick_random())
 	var autres := Jeu.vivants().filter(func(x: Acteur) -> bool: return x != a)
 	return autres.pick_random().global_position + Vector3(randf_range(-6, 6), 0, randf_range(-6, 6)) if not autres.is_empty() else a.global_position

@@ -13,8 +13,9 @@ var _acouphene: AudioStreamPlayer
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	for d in [["Salle", 0.0], ["Etouffe", -4.0]]:
-		var i := AudioServer.bus_count; AudioServer.add_bus(); AudioServer.set_bus_name(i, d[0]); AudioServer.set_bus_volume_db(i, d[1])
+	for d in [["Effets", 0.0, "Master"], ["Ambiance", 0.0, "Master"], ["Interface", 0.0, "Master"], ["Salle", 0.0, "Effets"], ["Etouffe", -4.0, "Effets"]]:
+		var i := AudioServer.bus_count; AudioServer.add_bus(); AudioServer.set_bus_name(i, d[0]); AudioServer.set_bus_volume_db(i, d[1]); AudioServer.set_bus_send(i, d[2])
+	Jeu.sonner()
 	var r := AudioEffectReverb.new(); r.room_size = 0.72; r.damping = 0.55; r.wet = 0.22; r.dry = 0.9; r.hipass = 0.12; r.predelay_msec = 28.0
 	AudioServer.add_bus_effect(AudioServer.get_bus_index("Salle"), r)
 	var f := AudioEffectLowPassFilter.new(); f.cutoff_hz = 750.0; AudioServer.add_bus_effect(AudioServer.get_bus_index("Etouffe"), f)
@@ -24,11 +25,11 @@ func _ready() -> void:
 		var p := AudioStreamPlayer3D.new(); p.attenuation_filter_cutoff_hz = 9000.0; p.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE; p.panning_strength = 1.6
 		add_child(p); _pool.append(p)
 	for n in 6:
-		var p := AudioStreamPlayer.new(); add_child(p); _plats.append(p)
-	_ambiance = _boucle("ambiance", -15.0); _coeur = AudioStreamPlayer.new(); add_child(_coeur); _coeur.stream = flux("coeur"); _acouphene = AudioStreamPlayer.new(); add_child(_acouphene); _acouphene.stream = flux("acouphene")
+		var p := AudioStreamPlayer.new(); p.bus = &"Interface"; add_child(p); _plats.append(p)
+	_ambiance = _boucle("ambiance", -15.0); _coeur = AudioStreamPlayer.new(); _coeur.bus = &"Effets"; add_child(_coeur); _coeur.stream = flux("coeur"); _acouphene = AudioStreamPlayer.new(); _acouphene.bus = &"Effets"; add_child(_acouphene); _acouphene.stream = flux("acouphene")
 
 func _boucle(n: String, db: float) -> AudioStreamPlayer:
-	var p := AudioStreamPlayer.new(); add_child(p); p.stream = flux(n); p.volume_db = db; p.finished.connect(p.play); p.play(); return p
+	var p := AudioStreamPlayer.new(); add_child(p); p.stream = flux(n); p.volume_db = db; p.bus = &"Ambiance"; p.finished.connect(p.play); p.play(); return p
 
 func flux(n: String) -> AudioStream:
 	if not _flux.has(n):

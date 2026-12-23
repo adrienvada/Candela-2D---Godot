@@ -4,7 +4,8 @@ extends Node
 ## quelque chose que cette règle ne lui dit pas.
 
 const MONDE := 1
-const PORTEE_NOIR := 4.2     ## distance où un œil accoutumé devine une silhouette dans le noir
+const REBOND := 1.6            ## énergie renvoyée par ce que frappe une torche
+const PORTEE_NOIR := 2.8     ## distance où un œil accoutumé devine une silhouette dans le noir
 
 ## Lampes fixes : {pos, dir, cos, portee, force, actif, noeud}
 var fixes: Array[Dictionary] = []
@@ -45,7 +46,7 @@ func en(point: Vector3, sauf: Acteur = null) -> float:
 		if a.rebond_force > 0.0:
 			var r := point.distance_to(a.rebond_pos)
 			if r < 4.0:
-				var f := 0.35 * a.rebond_force * (1.0 - r / 4.0)
+				var f := 0.22 * a.rebond_force * (1.0 - r / 4.0)
 				if f > 0.03 and libre(a.rebond_pos, point): s += f
 	for l in fixes:
 		if not l.actif: continue

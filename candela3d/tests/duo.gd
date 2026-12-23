@@ -12,8 +12,8 @@ func bouton(t: String) -> Button:
 		if b.text == t and b.is_visible_in_tree() and not b.is_queued_for_deletion(): return b
 	return null
 func _ready() -> void:
-	seed(7); Jeu.joueurs = 1; Jeu.vue_dessus = false; Jeu.vue_dessus2 = false; p = load("res://principal.tscn").instantiate(); add_child(p); await att(0.4)
-	bouton("À DEUX").pressed.emit(); await att(0.3); ok(Jeu.joueurs == 2 and p.ui._cartes.size() == 2, "le menu propose une classe à chacun")
+	seed(7); Jeu.carte_id = &"depot"; Jeu.joueurs = 1; Jeu.vue_dessus = false; Jeu.vue_dessus2 = false; p = load("res://principal.tscn").instantiate(); add_child(p); await att(0.4)
+	bouton("À DEUX SUR CET ÉCRAN").pressed.emit(); await att(0.3); ok(Jeu.joueurs == 2 and p.ui._g.find_children("*", "Ligne", true, false).filter(func(l: Ligne) -> bool: return l.titre.begins_with("CLASSE")).size() == 2, "le menu propose une classe à chacun")
 	p.choisir(&"breche", 1); ok(Jeu.classe != Jeu.classe2, "les classes sont indépendantes")
 	Jeu.bots_duo = 0; bouton("ENTRER DANS LE NOIR").pressed.emit(); await att(3.6)
 	ok(p.joueurs.size() == 2 and Jeu.acteurs.size() == 2, "deux joueurs, sans adversaire : un duel")
@@ -36,6 +36,6 @@ func _ready() -> void:
 		await att(0.1)
 	ok(p.phase == Principal.Phase.FIN_MATCH and p.gagnant == "Joueur 1", "le match a un vainqueur"); bouton("MENU").pressed.emit(); await att(0.3)
 	ok(p.joueurs.size() == 1 and not get_viewport().disable_3d, "retour au menu en vue unique")
-	bouton("SEUL").pressed.emit(); await att(0.3); bouton("ENTRER DANS LE NOIR").pressed.emit(); await att(3.5); ok(p.joueurs.size() == 1 and Jeu.local != null and p.joueur.cadre == null, "le jeu seul fonctionne toujours")
+	bouton("SOLO").pressed.emit(); await att(0.3); bouton("ENTRER DANS LE NOIR").pressed.emit(); await att(3.5); ok(p.joueurs.size() == 1 and Jeu.local != null and p.joueur.cadre == null, "le jeu seul fonctionne toujours")
 	pa = Jeu.local.global_position; await touche(KEY_UP, 0.5); await touche(KEY_DOWN, 0.2); ok(Jeu.local.global_position.distance_to(pa) > 0.2, "et y retrouve les flèches")
 	print("%d échec(s)" % ko); get_tree().quit(1 if ko else 0)

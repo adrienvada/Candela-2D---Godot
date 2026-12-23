@@ -21,6 +21,12 @@
 /supabase_config.gd
 /supabase_config.gd.uid
 
+# Les mêmes, pour Candela 3D.
+/candela3d/eos_credentials.gd
+/candela3d/eos_credentials.gd.uid
+/candela3d/supabase_config.gd
+/candela3d/supabase_config.gd.uid
+
 # État local de la CLI Supabase : référence du projet lié, versions du serveur
 # distant. Propre à une machine, recréé par `supabase link`.
 /supabase/.temp/

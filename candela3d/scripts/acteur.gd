@@ -5,6 +5,16 @@ extends CharacterBody3D
 signal mort_de(victime: Acteur, tueur: Acteur, zone: StringName)
 signal touche(par: Acteur, degats: float)
 signal a_touche(cible: Acteur, zone: StringName, fatal: bool)
+signal geste(quoi: StringName)   ## &"tir", &"vide", &"recharge" (finie) : ce que les mains sentent
+
+## Qui décide pour ce corps. Hors ligne et chez l'hôte : ici. Chez le client : lui-même, corrigé par
+## l'hôte (PREDIT), et l'adversaire n'est qu'une image retardée (PANTIN). DISTANT : chez l'hôte, le
+## joueur d'en face, simulé avec ses commandes reçues.
+enum Role { PLEIN, PREDIT, PANTIN, DISTANT }
+var role := Role.PLEIN
+var tirs := 0                ## numéro du tir : avec la graine, il fixe la dispersion, la même chez les deux
+var graine := randi(); var _alea := RandomNumberGenerator.new()
+var vu := -1.0               ## DISTANT : l'instant que le tireur voyait à l'écran
 
 var indicatif := ""; var classe: StringName = &"assaut"; var def: Dictionary; var arme_def: Dictionary
 var pv := 100.0; var vivant := true; var cmd := Commande.new(); var bot := false
@@ -38,8 +48,8 @@ func _ready() -> void:
 		var a := Area3D.new(); a.collision_layer = 8; a.collision_mask = 0; a.monitoring = false; a.set_meta("acteur", self); a.set_meta("zone", z[0]); var c := CollisionShape3D.new(); var f := CapsuleShape3D.new(); f.radius = z[1]; f.height = z[2]; c.shape = f; a.add_child(c); add_child(a); a.top_level = true; _hit[z[0]] = a; _rids.append(a.get_rid())
 	var t: Dictionary = def.torche
 	spot = SpotLight3D.new(); spot.top_level = true; spot.spot_angle = Lumiere.nappe(t.angle); spot.spot_range = t.portee * 1.15; spot.light_energy = t.energie; spot.light_color = t.teinte; spot.spot_attenuation = 0.5; spot.spot_angle_attenuation = 0.3; spot.shadow_enabled = true; spot.shadow_bias = 0.03; spot.shadow_normal_bias = 1.0; spot.light_size = 0.025; spot.light_projector = load("res://textures/faisceau.png"); spot.light_volumetric_fog_energy = 0.16; spot.shadow_caster_mask = 0xFFFFF & ~corps.couche; spot.visible = false; add_child(spot)
-	_rebond = OmniLight3D.new(); _rebond.top_level = true; _rebond.omni_range = 10.0; _rebond.light_specular = 0.0; _rebond.light_volumetric_fog_energy = 0.05; _rebond.shadow_enabled = true; _rebond.omni_shadow_mode = OmniLight3D.SHADOW_DUAL_PARABOLOID; _rebond.visible = false; add_child(_rebond)
-	_fuite = OmniLight3D.new(); _fuite.top_level = true; _fuite.omni_range = 2.4; _fuite.light_energy = 0.4; _fuite.light_color = t.teinte; _fuite.light_volumetric_fog_energy = 0.0; _fuite.visible = false; add_child(_fuite)   # ce que la tête de lampe laisse fuir sur les mains
+	_rebond = OmniLight3D.new(); _rebond.top_level = true; _rebond.omni_range = 6.5; _rebond.light_specular = 0.0; _rebond.light_volumetric_fog_energy = 0.05; _rebond.shadow_enabled = true; _rebond.omni_shadow_mode = OmniLight3D.SHADOW_DUAL_PARABOLOID; _rebond.visible = false; add_child(_rebond)
+	_fuite = OmniLight3D.new(); _fuite.top_level = true; _fuite.omni_range = 2.4; _fuite.light_energy = 0.12; _fuite.light_color = t.teinte; _fuite.light_volumetric_fog_energy = 0.0; _fuite.visible = false; add_child(_fuite)   # ce que la tête de lampe laisse fuir sur les mains
 	_placer_arme(0.0); corps.animer(0.0); _placer_zones()
 
 func _local(n: Node3D) -> Vector3: return n.position if n else Vector3(0, 0, -0.25)
@@ -70,9 +80,18 @@ func _physics_process(dt: float) -> void:
 	_p0 = _p1
 	if not vivant: return
 	_tick += 1
+	match role:
+		Role.PLEIN: simuler(dt, Jeu.en_jeu)
+		Role.PREDIT: Reseau.predire(self, dt)
+		Role.DISTANT: Reseau.rejouer(self, dt)
+		Role.PANTIN: Reseau.animer(self); _marcher(dt); kick = kick.lerp(Vector2.ZERO, 1.0 - exp(-dt * 7.0)); if recharge_t >= 0.0: recharge_t = minf(recharge_t + dt, arme_def.recharge)
+	_regarder(dt); _placer_zones()
+
+## Un pas de jeu à partir de `cmd`. Mêmes commandes, même résultat : la prédiction en ligne en dépend.
+func simuler(dt: float, actif: bool) -> void:
 	lacet = cmd.lacet; tangage = clampf(cmd.tangage, -1.45, 1.45)
 	accroupi_f = move_toward(accroupi_f, 1.0 if cmd.accroupi else 0.0, dt * 5.0); _forme.height = lerpf(1.75, 1.2, accroupi_f); _col.position.y = _forme.height / 2.0 + 0.01
-	var devant := Vector2(-sin(lacet), -cos(lacet)); var m := cmd.dir.limit_length(1.0); var actif := Jeu.en_jeu
+	var devant := Vector2(-sin(lacet), -cos(lacet)); var m := cmd.dir.limit_length(1.0)
 	course = actif and cmd.sprint and not cmd.accroupi and m.length() > 0.5 and m.normalized().dot(devant) > 0.35 and recharge_t < 0.0 and not cmd.tir
 	var vmax: float = def.vitesse * (5.3 if course else lerpf(3.3, 1.5, accroupi_f)); var but := m * vmax if actif else Vector2.ZERO
 	var h := Vector2(velocity.x, velocity.z).move_toward(but, dt * (26.0 if but.length() > 0.1 else 34.0)); velocity = Vector3(h.x, velocity.y - 12.0 * dt if not is_on_floor() else -0.5, h.y)
@@ -80,13 +99,13 @@ func _physics_process(dt: float) -> void:
 	_marcher(dt)
 	if actif: _armer(dt)
 	chaleur = move_toward(chaleur, 0.0, dt * 7.0); kick = kick.lerp(Vector2.ZERO, 1.0 - exp(-dt * 7.0))
-	# Les yeux
+
+func _regarder(dt: float) -> void:
 	eblouissement = move_toward(eblouissement, Lumiere.aveuglement(self), dt * 6.0) if _tick % 3 == 0 else eblouissement
 	if _tick % 6 == 0:
 		expo = Lumiere.exposition(self)
 		var clarte := maxf(expo if not torche else 1.0, eblouissement)
 		accoutumance = move_toward(accoutumance, 1.0 - clampf(clarte * 1.6, 0.0, 1.0), dt * 6.0 * (3.0 if clarte > 0.3 else 0.22 * float(def.yeux)))
-	_placer_zones()
 
 func _marcher(dt: float) -> void:
 	var v := Vector2(velocity.x, velocity.z).length()
@@ -94,7 +113,7 @@ func _marcher(dt: float) -> void:
 	_pas_d += v * dt; var pas := 1.05 if course else 0.68
 	if _pas_d < pas: return
 	_pas_d = 0.0; var f: float = def.pas; var portee := (17.0 if course else 8.0 if accroupi_f < 0.5 else 1.6) * f
-	var s := Carte.salle_de(_p1.x, _p1.z); var acier: bool = s >= 0 and Carte.SALLES[s].sol == &"acier"
+	var s := Jeu.carte.salle_de(_p1.x, _p1.z) if Jeu.carte else -1; var acier: bool = s >= 0 and Jeu.carte.salles[s].sol == &"acier"
 	Sons.jouer("pas", _p1 + Vector3.UP * 0.1, (5.0 if course else -1.0 if accroupi_f < 0.5 else -15.0) + linear_to_db(f) * 0.7 + (3.0 if acier else 0.0), 8.0 + portee * 1.5, 8, 1.35 if acier else 0.92); Sons.signaler(_p1, portee * (1.35 if acier else 1.0), self)
 
 func _armer(dt: float) -> void:
@@ -102,39 +121,43 @@ func _armer(dt: float) -> void:
 	_cadence -= dt
 	if recharge_t >= 0.0:
 		recharge_t += dt
-		if recharge_t >= arme_def.recharge: var n := mini(arme_def.chargeur - munitions, reserve); munitions += n; reserve -= n; recharge_t = -1.0
+		if recharge_t >= arme_def.recharge: var n := mini(arme_def.chargeur - munitions, reserve); munitions += n; reserve -= n; recharge_t = -1.0; geste.emit(&"recharge")
 	elif (cmd.recharger or (munitions == 0 and _cadence < -0.25)) and munitions < arme_def.chargeur and reserve > 0:
 		recharge_t = 0.0; Sons.jouer("recharge_" + str(def.arme), poitrine(), -4.0, 14.0); Sons.signaler(_p1, 6.0, self)
 	cmd.recharger = false
 	var front := cmd.tir and not _gachette; _gachette = cmd.tir
 	if cmd.tir and recharge_t < 0.0 and _cadence <= 0.0 and (arme_def.auto or front):
 		if munitions > 0: _tirer()
-		elif front: Sons.jouer("vide", poitrine(), -6.0, 6.0)
+		elif front: Sons.jouer("vide", poitrine(), -6.0, 6.0); geste.emit(&"vide")
 
 func basculer() -> void:
 	torche = not torche; Sons.jouer("torche_on" if torche else "torche_off", poitrine(), -9.0, 6.0); Sons.signaler(_p1, 2.5, self)
 
 func _tirer() -> void:
 	munitions -= 1; _cadence = 1.0 / float(arme_def.cadence); var oeil := yeux(); var e := get_world_3d().direct_space_state; var bouche := _canon.global_position if _canon else oeil; var axe := visee(); var touches := {}
+	tirs += 1; _alea.seed = hash([graine, tirs]); var fait_foi := role in [Role.PLEIN, Role.DISTANT]
+	if role == Role.DISTANT: Reseau.reculer(self)   # on juge le tir sur ce que le tireur voyait
 	for i in int(arme_def.plombs):
-		var ang := deg_to_rad(dispersion()) * sqrt(randf()); var r := randf() * TAU; var d := (axe * Vector3(cos(r) * tan(ang), sin(r) * tan(ang), -1.0)).normalized()
+		var ang := deg_to_rad(dispersion()) * sqrt(_alea.randf()); var r := _alea.randf() * TAU; var d := (axe * Vector3(cos(r) * tan(ang), sin(r) * tan(ang), -1.0)).normalized()
 		var q := PhysicsRayQueryParameters3D.create(oeil, oeil + d * 80.0, 1 | 8); q.collide_with_areas = true; q.exclude = _rids; var h := e.intersect_ray(q)
 		if h.is_empty(): continue
 		if h.collider.has_meta("acteur"):
+			if not fait_foi: continue   # l'hôte dira si ça touche
 			var c: Acteur = h.collider.get_meta("acteur"); var z: StringName = h.collider.get_meta("zone"); var dist := oeil.distance_to(h.position)
 			var chute := clampf(1.25 - dist / float(arme_def.portee), 0.25, 1.0); var k: Array = touches.get(c, [0.0, z, h.position, d]); k[0] += arme_def.degats * chute * Donnees.ZONES[z]
 			if z == &"tete": k[1] = z
 			touches[c] = k
 		else: Effets.impact(h.position, h.normal)
 		if i % 3 == 0 and arme_def.flash > 0.3: Effets.tracante(bouche, h.position)
+	if role == Role.DISTANT: Reseau.revenir()
 	for c: Acteur in touches:
-		var k: Array = touches[c]; Effets.sang(k[2], k[3]); c.subir(k[0], self, k[1], k[3]); a_touche.emit(c, k[1], not c.vivant)
+		var k: Array = touches[c]; Effets.sang(k[2], k[3]); c.subir(k[0], self, k[1], k[3]); a_touche.emit(c, k[1], not c.vivant); Reseau.dire_touche(self, c, k)
 	Effets.eclair(bouche, -axe.z, arme_def.flash); Lumiere.eclair(bouche, arme_def.flash); Sons.jouer("tir_" + str(def.arme), bouche, -2.0 if arme_def.bruit < 15.0 else 8.0, arme_def.bruit * 2.2, 4); Sons.signaler(_p1, arme_def.bruit, self)
 	if _mdouille and def.arme != &"verrou": Effets.douille(_mdouille.global_position, axe, def.arme == &"pompe")
 	if def.arme in [&"verrou", &"pompe"]:
 		get_tree().create_timer(0.38).timeout.connect(func() -> void:
 			if vivant: Sons.jouer("culasse", poitrine(), -3.0, 10.0); _recul_v = 0.8; if def.arme == &"verrou" and _mdouille: Effets.douille(_mdouille.global_position, visee(), true))
-	_recul_v = 1.0; chaleur = minf(chaleur + float(arme_def.recul) * 0.55, 5.0); var rk := deg_to_rad(float(arme_def.recul)); kick += Vector2(randf_range(-0.5, 0.5) * rk, rk)
+	_recul_v = 1.0; chaleur = minf(chaleur + float(arme_def.recul) * 0.55, 5.0); var rk := deg_to_rad(float(arme_def.recul)); kick += Vector2(_alea.randf_range(-0.5, 0.5) * rk, rk); geste.emit(&"tir")
 
 func subir(degats: float, par: Acteur, zone: StringName, dir: Vector3) -> void:
 	if not vivant: return
@@ -159,9 +182,22 @@ func _placer_zones() -> void:
 	_hit[&"jambes"].global_position = _p1 + Vector3(0, lerpf(0.5, 0.38, accroupi_f), 0)
 	(_hit[&"jambes"].get_child(0).shape as CapsuleShape3D).height = lerpf(0.95, 0.72, accroupi_f)
 
+## En ligne : décalage demandé par l'hôte. Le corps se corrige d'un coup, l'œil en douceur.
+var _ecart := Vector3.ZERO
+func corriger(e: Vector3) -> void:
+	global_position += e; _p0 += e; _p1 += e; _ecart = _ecart - e if e.length() < 1.5 else Vector3.ZERO
+
+func poser(pos: Vector3, v: Vector3) -> void: global_position = pos; velocity = v; _p1 = pos
+
+## Déplace seulement ce que les balles touchent, et tout de suite : la physique n'attend pas l'image suivante.
+func cible_en(pos: Vector3, acc: float, angle: float) -> void:
+	var sauve := [_p1, accroupi_f, lacet]; _p1 = pos; accroupi_f = acc; lacet = angle; _placer_zones(); _p1 = sauve[0]; accroupi_f = sauve[1]; lacet = sauve[2]
+	for z: StringName in _hit: (_hit[z] as Area3D).force_update_transform()
+
 # --- rendu ------------------------------------------------------------------
 func _process(dt: float) -> void:
 	pos_vue = _p0.lerp(_p1, Engine.get_physics_interpolation_fraction()) if vivant else _p1
+	_ecart = _ecart.lerp(Vector3.ZERO, 1.0 - exp(-dt * 12.0)); pos_vue += _ecart
 	_t += dt; _placer_arme(dt); corps.animer(dt)
 	if _chute: corps.arme.global_transform = _chute.global_transform
 	_placer_torche(dt)
@@ -199,7 +235,7 @@ func _placer_torche(_dt: float) -> void:
 	var r := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(torche_pos, torche_pos + torche_dir * float(def.torche.portee), 1))
 	if r:
 		var d: float = torche_pos.distance_to(r.position); rebond_force = clampf(1.15 - d / float(def.torche.portee), 0.1, 1.0); rebond_pos = r.position + r.normal * 0.35
-		_rebond.global_position = rebond_pos; _rebond.light_energy = 9.0 * rebond_force; _rebond.light_color = def.torche.teinte; _rebond.visible = true
+		_rebond.global_position = rebond_pos; _rebond.light_energy = Lumiere.REBOND * rebond_force; _rebond.light_color = def.torche.teinte; _rebond.visible = true
 	var yeux_: Array = Jeu.vues.filter(func(j: Joueur) -> bool: return j.a != null).map(func(j: Joueur) -> Array: return [j.cam, j.couche, j.a])
 	if yeux_.is_empty(): yeux_ = [[get_viewport().get_camera_3d(), 1, null]]
 	for i in yeux_.size():

@@ -18,6 +18,7 @@ var couche := 1 << 18        ## calque de rendu que cette caméra est seule à v
 var altitude := 14.5         ## hauteur de la caméra en vue du dessus
 var _nuit := OmniLight3D.new(); var _masque := MeshInstance3D.new(); var _mm := ShaderMaterial.new(); var _tex: ImageTexture; var _dist := PackedFloat32Array()
 var _poussiere: GPUParticles3D; var _douleur := 0.0; var _reman := 0.0; var _src := Vector2(0.5, 0.5); var _secousse := 0.0; var _manette := false; var _stick := Vector2(0, -1); var _rot := 0.0
+var _tenu := false; var _fond := false; var _verrou := false; var _veut := false; var _bas := false; var _l3 := false   ## gâchettes et L3 de la manette
 
 func _ready() -> void:
 	cam.near = 0.04; cam.far = 90.0; add_child(cam); cam.current = true; cam.environment = env
@@ -35,17 +36,47 @@ func _grains() -> GPUParticles3D:   ## poussière en suspension : invisible, sau
 	return g
 
 func incarner(x: Acteur) -> void:
-	a = x; yaw = x.lacet; pitch = 0.0; dessus = Jeu.vue_dessus2 if index else Jeu.vue_dessus; x.corps.couche_tete = 8 if index else 4; x.spot.shadow_caster_mask = 0xFFFFF & ~(x.corps.couche | x.corps.couche_tete); t_vue = 1.0 if dessus else 0.0; mort_t = 0.0; suivi = null; _douleur = 0.0; _foc = x.position; _souris(); cible = x.position - Vector3(sin(yaw), 0, cos(yaw)) * 8.0; _stick = Vector2(-sin(yaw), -cos(yaw)); hud.brancher(x)
+	a = x; yaw = x.lacet; pitch = 0.0; dessus = Jeu.vue_dessus2 if index else Jeu.vue_dessus; x.corps.couche_tete = 8 if index else 4; x.spot.shadow_caster_mask = 0xFFFFF & ~(x.corps.couche | x.corps.couche_tete); t_vue = 1.0 if dessus else 0.0; mort_t = 0.0; suivi = null; _douleur = 0.0; _foc = x.position; _souris(); cible = x.position - Vector3(sin(yaw), 0, cos(yaw)) * 8.0; _stick = Vector2(-sin(yaw), -cos(yaw)); hud.brancher(x); _verrou = false; _veut = false; _bas = false; _fond = false; x.geste.connect(_sentir)
 	if index == 0: Jeu.local = x
-	x.touche.connect(func(_p: Acteur, d: float) -> void: _douleur = clampf(_douleur + d / 45.0, 0.0, 1.0); _secousse = 1.0)
+	x.touche.connect(func(_p: Acteur, d: float) -> void: _douleur = clampf(_douleur + d / 45.0, 0.0, 1.0); _secousse = Jeu.secousse; Jeu.vibrer(index, 0.5, 0.3, 0.25))
+	x.a_touche.connect(func(_c: Acteur, _z: StringName, fatal: bool) -> void: if fatal: _battre(2))
 	x.mort_de.connect(func(_v: Acteur, par: Acteur, _z: StringName) -> void: suivi = par)
+
+## Ce que la main sent. Le tir claque puis traîne ; un ennemi abattu bat deux fois.
+func _sentir(quoi: StringName) -> void:
+	match quoi:
+		&"tir":
+			Jeu.vibrer(index, 0.2, 0.9, 0.07); await get_tree().create_timer(0.07).timeout; Jeu.vibrer(index, 0.0, 0.4, 0.08)
+		&"vide": Jeu.vibrer(index, 0.35, 0.0, 0.05)
+		&"recharge": Jeu.vibrer(index, 0.0, 0.45, 0.05)
+
+func _battre(n_: int) -> void:
+	for i in n_: Jeu.vibrer(index, 0.2, 0.9, 0.1); await get_tree().create_timer(0.17).timeout
+
+## La manette du jeu 2D. R2 : le seuil d'appui est plus haut que celui de relâche, un doigt qui tremble
+## ne tire pas deux fois. L2 à deux crans : effleurée, elle éclaire tant qu'on la tient ; à fond, elle
+## verrouille la torche, qui reste allumée jusqu'au prochain appui à fond. L3 : accroupi en bascule.
+const APPUI := 0.5; const RELACHE := 0.25; const CRAN := 0.9; const EFFLEURE := 0.2
+
+func _manettes(c: Commande) -> void:
+	if Jeu.manette(index) < 0: return
+	var r := Jeu.course("tir", index); _tenu = r >= (RELACHE if _tenu else APPUI); c.tir = c.tir or _tenu
+	var l := Jeu.course("torche", index); var fond := l >= CRAN
+	if fond and not _fond: _verrou = not _verrou; Sons.plat("clic", -16.0, 1.4); Jeu.vibrer(index, 0.3, 0.3, 0.04)
+	_fond = fond; var veut := _verrou or l > EFFLEURE
+	if veut != _veut: _veut = veut; c.torche = a.torche != veut
+	var l3: bool = Jeu.course("accroupi", index) > 0.5
+	if l3 and not _l3: _bas = not _bas
+	_l3 = l3
+	if c.sprint: _bas = false
+	c.accroupi = c.accroupi or _bas
 
 ## Nom d'une action pour ce joueur.
 func n(action: String) -> String: return action + "2" if index else action
 
 func _souris() -> void:
 	if index: return   # la souris est au joueur 1
-	if a == null or get_tree().paused: Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	if a == null or get_tree().paused or Jeu.bloque: Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	elif dessus or not a.vivant: Input.mouse_mode = Input.MOUSE_MODE_CONFINED_HIDDEN
 	else: Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
@@ -60,11 +91,11 @@ func basculer_vue() -> void:
 
 ## Appelé par Principal : un nœud placé dans un SubViewport ne reçoit pas les entrées de la fenêtre.
 func entree(e: InputEvent) -> void:
-	if a == null: return
+	if a == null or Jeu.bloque: return
 	if e is InputEventMouseMotion and index == 0:
 		_manette = false
 		if not dessus and a.vivant and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-			var k := 0.0021 * Jeu.sensibilite; yaw -= e.relative.x * k; pitch = clampf(pitch - e.relative.y * k, -1.4, 1.4)
+			var k := 0.0021 * Jeu.sensibilite; yaw -= e.relative.x * k; pitch = clampf(pitch - e.relative.y * k * (-1.0 if Jeu.inverser_y else 1.0), -1.4, 1.4)
 	if (e is InputEventJoypadMotion and absf(e.axis_value) > 0.4 or e is InputEventJoypadButton) and e.device == Jeu.manette(index): _manette = true
 	if e is InputEventKey and index and (e.is_action("gauche2") or e.is_action("droite2") or e.is_action("avancer2") or e.is_action("reculer2")): _manette = false
 	if a.vivant and e.is_action_pressed(n("vue")): basculer_vue()
@@ -76,7 +107,7 @@ func _process(dt: float) -> void:
 func _commander(dt: float) -> void:
 	var c := a.cmd; var m := Input.get_vector(n("gauche"), n("droite"), n("avancer"), n("reculer")); var pad := Jeu.manette(index)
 	var j := Vector2(Input.get_joy_axis(pad, JOY_AXIS_RIGHT_X), Input.get_joy_axis(pad, JOY_AXIS_RIGHT_Y)) if pad >= 0 else Vector2.ZERO
-	if not a.vivant: c.dir = Vector2.ZERO; return
+	if not a.vivant or Jeu.bloque: c.dir = Vector2.ZERO; c.tir = false; c.sprint = false; return
 	if index and not _manette:   # clavier sans souris : gauche et droite tournent, le canon se lève tout seul
 		_rot = move_toward(_rot, m.x, dt * 9.0); yaw -= _rot * 2.7 * dt; c.dir = Vector2(0, m.y).rotated(-yaw)
 		pitch = lerp_angle(pitch, _hausse(20.0), 1.0 - exp(-dt * 10.0)); _stick = Vector2(-sin(yaw), -cos(yaw)); cible = a.pos_vue + Vector3(_stick.x, 0, _stick.y) * 8.0 + Vector3.UP * 1.1
@@ -90,11 +121,15 @@ func _commander(dt: float) -> void:
 		if h > 0.35: yaw = atan2(-v.x, -v.z)
 		pitch = _hausse(h)
 	else:
-		if j.length() > 0.15: yaw -= j.x * absf(j.x) * 3.6 * Jeu.sensibilite * dt; pitch = clampf(pitch - j.y * absf(j.y) * 2.4 * Jeu.sensibilite * dt, -1.4, 1.4)
+		if j.length() > 0.2: yaw -= j.x * absf(j.x) * 3.6 * Jeu.sens_manette * dt; pitch = clampf(pitch - j.y * absf(j.y) * 2.4 * Jeu.sens_manette * dt * (-1.0 if Jeu.inverser_y else 1.0), -1.4, 1.4)
 		c.dir = m.rotated(-yaw)
-	c.lacet = yaw; c.tangage = pitch; c.tir = Input.is_action_pressed(n("tir")); c.sprint = Input.is_action_pressed(n("sprint")); c.accroupi = Input.is_action_pressed(n("accroupi"))
+	c.lacet = yaw; c.tangage = pitch; c.tir = Input.is_action_pressed(n("tir")); c.sprint = Input.is_action_pressed(n("sprint")); c.accroupi = _clavier("accroupi")
 	if Input.is_action_just_pressed(n("torche")): c.torche = true
 	if Input.is_action_just_pressed(n("recharger")): c.recharger = true
+	_manettes(c)
+
+## L'accroupi du clavier se tient, celui de la manette bascule : on ne lit ici que le clavier.
+func _clavier(action: String) -> bool: return Input.is_action_pressed(n(action)) and not Jeu.course(action, index) > 0.5
 
 ## Position de la souris dans cette vue, qu'elle occupe tout l'écran ou la moitié.
 func _pos_souris() -> Vector2: return cadre.get_local_mouse_position() if cadre else get_viewport().get_mouse_position()
@@ -103,7 +138,7 @@ func _pos_souris() -> Vector2: return cadre.get_local_mouse_position() if cadre 
 func pointeur() -> Vector2: return cam.unproject_position(cible) if _manette or index else _pos_souris()
 
 func aide() -> Array[String]:
-	var l := Jeu.commandes(index).split("  ·  "); var k := l.size() if cadre == null else 4; var r: Array[String] = []
+	var l := Jeu.commandes(index, _manette).split("  ·  "); var k := l.size() if cadre == null else 4; var r: Array[String] = []
 	for i in range(0, l.size(), k): r.append("   ".join(l.slice(i, i + k)))
 	return r
 
@@ -133,7 +168,7 @@ func _camera(dt: float) -> void:
 		var t := a.corps.os_monde("tete") + Vector3.UP * 0.1; fps = Transform3D(a.visee() * Basis(Vector3.BACK, minf(mort_t * 1.6, 1.1)), Vector3(t.x, maxf(t.y, 0.2), t.z))
 	elif _secousse > 0.0: fps.basis = fps.basis * Basis.from_euler(Vector3(sin(_secousse * 23.0), cos(_secousse * 19.0), sin(_secousse * 31.0)) * _secousse * 0.018)
 	var haut := Transform3D(Basis(Vector3.RIGHT, deg_to_rad(-77.0)), _foc + Vector3(0, altitude, altitude * 0.228))
-	cam.global_transform = Transform3D(Basis(fps.basis.get_rotation_quaternion().slerp(haut.basis.get_rotation_quaternion(), k)), fps.origin.lerp(haut.origin, k)); cam.fov = lerpf(62.0 if cadre == null else 70.0, 48.0, k); cam.near = lerpf(0.04, 0.5, k)
+	cam.global_transform = Transform3D(Basis(fps.basis.get_rotation_quaternion().slerp(haut.basis.get_rotation_quaternion(), k)), fps.origin.lerp(haut.origin, k)); cam.fov = lerpf(Jeu.champ + (0.0 if cadre == null else 8.0), 48.0, k); cam.near = lerpf(0.04, 0.5, k)
 	var leve := cam.global_position.y > 2.6
 	cam.cull_mask = 1 | Corps.COUCHES | couche | (0 if leve else 2) | (Corps.COUCHES_TETE if k > 0.04 else Corps.COUCHES_TETE & ~a.corps.couche_tete); a.corps.cacher_tete(k <= 0.04 and a.vivant)
 	_masque.visible = k > 0.01 and a.vivant
@@ -147,9 +182,9 @@ func _sonder() -> void:
 
 func _yeux(dt: float) -> void:
 	var acc := a.accoutumance if a.vivant else 0.5; var eb := a.eblouissement if a.vivant else 0.0
-	_nuit.global_position = a.pos_vue + Vector3(0, a.hauteur_yeux() + 0.1, 0) if a.vivant else Vector3(_foc.x, 2.2, _foc.z); _nuit.light_energy = 0.17 * acc * acc + 0.10 * smoothstep(0.0, 1.0, t_vue)
+	_nuit.global_position = a.pos_vue + Vector3(0, a.hauteur_yeux() + 0.1, 0) if a.vivant else Vector3(_foc.x, 2.2, _foc.z); _nuit.light_energy = 0.030 * acc * acc + 0.028 * smoothstep(0.0, 1.0, t_vue)
 	_poussiere.global_position = a.pos_vue + Vector3(0, 1.6, 0)
-	if env: env.ambient_light_energy = 0.012 + 0.03 * acc + (0.05 if not a.vivant else 0.0); env.tonemap_exposure = (1.0 + 0.45 * acc) * (1.35 + 0.45 * smoothstep(0.0, 1.0, t_vue))
+	if env: env.ambient_light_energy = 0.0008 + 0.0035 * acc + (0.02 if not a.vivant else 0.0); env.tonemap_exposure = (1.0 + 0.35 * acc) * (1.15 + 0.35 * smoothstep(0.0, 1.0, t_vue)) * Jeu.luminosite
 	_douleur = move_toward(_douleur, 0.0, dt * 1.3); _reman = maxf(move_toward(_reman, 0.0, dt * 0.28), eb)
 	if eb > 0.05:
 		for x in Jeu.acteurs:
@@ -157,4 +192,4 @@ func _yeux(dt: float) -> void:
 	Sons.acouphene(eb); var bas: float = 1.0 - a.pv / a.def.pv if a.vivant else 0.0
 	if a.vivant and bas > 0.55: Sons.coeur(true, 0.9 + bas * 0.4)
 	if retine:
-		var s := get_viewport().get_visible_rect().size; retine.set_shader_parameter("rapport", s.x / s.y); retine.set_shader_parameter("noir", acc); retine.set_shader_parameter("ebloui", eb * (1.0 if not dessus else 0.55)); retine.set_shader_parameter("source", _src); retine.set_shader_parameter("remanence", _reman); retine.set_shader_parameter("douleur", _douleur); retine.set_shader_parameter("agonie", smoothstep(0.45, 0.95, bas))
+		var s := get_viewport().get_visible_rect().size; retine.set_shader_parameter("rapport", s.x / s.y); retine.set_shader_parameter("noir", acc); retine.set_shader_parameter("grain", Jeu.grain); retine.set_shader_parameter("ebloui", eb * (1.0 if not dessus else 0.55)); retine.set_shader_parameter("source", _src); retine.set_shader_parameter("remanence", _reman); retine.set_shader_parameter("douleur", _douleur); retine.set_shader_parameter("agonie", smoothstep(0.45, 0.95, bas))
