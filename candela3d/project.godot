@@ -1,0 +1,62 @@
+config_version=5
+
+[application]
+
+config/name="Candela"
+config/version="1.0.0"
+config/description="Shooter tactique dans le noir. Voir sans être vu."
+run/main_scene="res://principal.tscn"
+config/features=PackedStringArray("4.7", "Forward Plus")
+boot_splash/bg_color=Color(0, 0, 0, 1)
+boot_splash/show_image=false
+config/icon="res://icone.png"
+
+[autoload]
+
+Jeu="*res://scripts/jeu.gd"
+Lumiere="*res://scripts/lumiere.gd"
+Sons="*res://scripts/sons.gd"
+Effets="*res://scripts/effets.gd"
+
+[display]
+
+window/size/viewport_width=1600
+window/size/viewport_height=900
+window/size/mode=2
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
+
+[gui]
+
+theme/custom_font="res://polices/BarlowCondensed-Medium.ttf"
+
+[layer_names]
+
+3d_physics/layer_1="monde"
+3d_physics/layer_2="corps"
+3d_physics/layer_3="deplacement"
+3d_physics/layer_4="impacts"
+3d_render/layer_1="monde"
+3d_render/layer_2="plafond"
+3d_render/layer_3="tete_locale"
+3d_render/layer_4="acteurs"
+
+[physics]
+
+common/physics_ticks_per_second=60
+common/max_physics_steps_per_frame=8
+3d/physics_engine="Jolt Physics"
+
+[rendering]
+
+renderer/rendering_method="forward_plus"
+textures/vram_compression/import_etc2_astc=true
+textures/default_filters/anisotropic_filtering_level=3
+lights_and_shadows/positional_shadow/soft_shadow_filter_quality=3
+lights_and_shadows/positional_shadow/atlas_size=4096
+environment/volumetric_fog/volume_size=96
+environment/volumetric_fog/volume_depth=96
+environment/ssao/quality=2
+anti_aliasing/quality/screen_space_aa=1
+anti_aliasing/quality/use_debanding=true
+environment/defaults/default_clear_color=Color(0, 0, 0, 1)

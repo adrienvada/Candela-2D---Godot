@@ -1,5 +1,9 @@
 # Candela 2D
 
+> **Nouveau jeu : [candela3d/](candela3d/README.md)** — refonte complète, tir dans le
+> noir en vue des yeux et en vue de dessus, avec des classes. Projet Godot autonome ;
+> tout ce qui suit décrit l'ancien jeu 2D, resté intact à la racine.
+
 Duel 1v1 en vue de dessus, dans le noir absolu. La seule information est la
 lumière : sa propre torche, qui révèle mais trahit, le flash d'un tir, la
 rétrodiffusion sur un mur. Être vu, c'est être mort.
