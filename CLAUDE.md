@@ -2,6 +2,13 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
+## Deux projets dans ce dépôt
+
+`candela3d/` est la refonte 3D (décembre 2026), un projet Godot autonome décrit
+par [candela3d/README.md](candela3d/README.md). Adrien a demandé d'y oublier les
+décisions de l'ancien jeu : la ROADMAP et tout ce qui suit ne valent que pour le
+jeu 2D de la racine.
+
 ## Avant toute chose
 
 **Lire [docs/ROADMAP.md](docs/ROADMAP.md) en entier avant d'agir.** C'est le
