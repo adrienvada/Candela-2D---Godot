@@ -9,12 +9,20 @@ func act(cl: StringName, x: float, z: float, vx: float, vz: float, torche := fal
 	var a := p._acteur("P%d" % Jeu.acteurs.size(), cl, Vector3(x, 0, z), atan2(-(vx - x), -(vz - z))); a.cmd.accroupi = acc; a.accroupi_f = 1.0 if acc else 0.0; a.torche = torche; return a
 func scene() -> void: p._vider(); p.phase = Principal.Phase.JEU; p.t = 12.0; p.manche = 2; p.ui.montrer_jeu(); await im(2); Jeu.en_jeu = true; p.joueur.cam.current = true
 func moi(a: Acteur, haut := false) -> void:
-	Jeu.vue_dessus = haut; p.joueur.incarner(a); p.ui.brancher(a); p.joueur._manette = true; p.joueur._stick = Vector2(-sin(a.lacet), -cos(a.lacet)); a.accoutumance = 0.1 if a.torche else 0.9
+	Jeu.vue_dessus = haut; p.joueur.incarner(a); p.joueur._manette = true; p.joueur._stick = Vector2(-sin(a.lacet), -cos(a.lacet)); a.accoutumance = 0.1 if a.torche else 0.9
 func veut(n: String) -> bool: return voulu.is_empty() or n in voulu
 func _ready() -> void:
-	var args := OS.get_cmdline_user_args(); d = args[0]; voulu = args.slice(1); seed(3)
-	p = load("res://principal.tscn").instantiate(); add_child(p); p.set_process(voulu.is_empty() or "menu" in voulu); p.participants = [{nom = "Vous", classe = &"assaut", bot = false}, {nom = "Lynx", classe = &"tireur", bot = true}]; p.scores = {"Vous": 1, "Lynx": 1}
+	var args := OS.get_cmdline_user_args(); d = args[0]; voulu = args.slice(1); seed(3); Jeu.joueurs = 2 if "menu_duo" in voulu else 1
+	p = load("res://principal.tscn").instantiate(); add_child(p); p.set_process(voulu.is_empty() or "menu" in voulu or "menu_duo" in voulu); p.participants = [{nom = "Vous", classe = &"assaut", bot = false}, {nom = "Lynx", classe = &"tireur", bot = true}]; p.scores = {"Vous": 1, "Lynx": 1}
 	if veut("menu"): await im(24); await cliche("menu"); p.set_process(false)
+	if "menu_duo" in voulu: await im(24); await cliche("menu_duo"); p.set_process(false)
+	if veut("duo") or "duo_mort" in voulu:
+		p._installer(2); p.participants = [{nom = "Joueur 1", classe = &"assaut", bot = false, j = 0}, {nom = "Joueur 2", classe = &"eclaireur", bot = false, j = 1}]; p.scores = {"Joueur 1": 1, "Joueur 2": 1}; await scene()
+		var x := act(&"assaut", 5.0, 21.6, 16, 21.6, true); var y := act(&"eclaireur", 11.5, 21.9, 4, 21.4); act(&"breche", 24, 21.5, 14, 21.6); Jeu.vue_dessus = false; Jeu.vue_dessus2 = true
+		for j in 2: var q: Joueur = p.joueurs[j]; q.incarner([x, y][j]); q._manette = true; q._stick = Vector2(-sin(q.a.lacet), -cos(q.a.lacet)); q.cam.current = true
+		p._cam_menu.current = false; get_viewport().disable_3d = true
+		if "duo_mort" in voulu: y.subir(500, x, &"torse", Vector3.RIGHT)
+		await im(18 if not "duo_mort" in voulu else 50); await cliche("duo" if not "duo_mort" in voulu else "duo_mort"); p._installer(1)
 	if veut("fps_entrepot"):
 		await scene(); moi(act(&"assaut", 11.8, 17.9, 11.9, 2, true)); act(&"tireur", 12.6, 9.2, 11.8, 17); await im(20); await cliche("fps_entrepot")
 	if veut("fps_couloir"):

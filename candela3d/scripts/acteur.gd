@@ -20,7 +20,7 @@ var kick := Vector2.ZERO     ## recul de visée (rad)
 var chaleur := 0.0           ## dispersion accumulée
 var course := false
 var corps: Corps; var lentilles: Array[StandardMaterial3D] = []; var main_g := Vector3.ZERO; var main_g_decal := Vector3.ZERO
-var spot: SpotLight3D; var _fuite: OmniLight3D; var _rebond: OmniLight3D; var _halo: MeshInstance3D; var _halo_m: StandardMaterial3D
+var spot: SpotLight3D; var _fuite: OmniLight3D; var _rebond: OmniLight3D; var _halos: Array[MeshInstance3D] = []
 var _canon: Node3D; var _mtorche: Node3D; var _mdouille: Node3D
 var _forme: CapsuleShape3D; var _col: CollisionShape3D; var _hit := {}; var _rids: Array[RID] = []
 var _pas_d := 0.0; var _recul_v := 0.0; var _retrait := 0.0; var _balance := Vector2.ZERO; var _l0 := 0.0; var _t := randf() * 10.0; var _descente := 0.0
@@ -37,13 +37,16 @@ func _ready() -> void:
 	for z: Array in [[&"tete", 0.135, 0.30], [&"torse", 0.21, 0.72], [&"jambes", 0.20, 0.95]]:
 		var a := Area3D.new(); a.collision_layer = 8; a.collision_mask = 0; a.monitoring = false; a.set_meta("acteur", self); a.set_meta("zone", z[0]); var c := CollisionShape3D.new(); var f := CapsuleShape3D.new(); f.radius = z[1]; f.height = z[2]; c.shape = f; a.add_child(c); add_child(a); a.top_level = true; _hit[z[0]] = a; _rids.append(a.get_rid())
 	var t: Dictionary = def.torche
-	spot = SpotLight3D.new(); spot.top_level = true; spot.spot_angle = Lumiere.nappe(t.angle); spot.spot_range = t.portee * 1.15; spot.light_energy = t.energie; spot.light_color = t.teinte; spot.spot_attenuation = 0.5; spot.spot_angle_attenuation = 0.3; spot.shadow_enabled = true; spot.shadow_bias = 0.03; spot.shadow_normal_bias = 1.0; spot.light_size = 0.025; spot.light_projector = load("res://textures/faisceau.png"); spot.light_volumetric_fog_energy = 0.16; spot.shadow_caster_mask = 0xFFFFF & ~(corps.couche | Corps.COUCHE_TETE); spot.visible = false; add_child(spot)
+	spot = SpotLight3D.new(); spot.top_level = true; spot.spot_angle = Lumiere.nappe(t.angle); spot.spot_range = t.portee * 1.15; spot.light_energy = t.energie; spot.light_color = t.teinte; spot.spot_attenuation = 0.5; spot.spot_angle_attenuation = 0.3; spot.shadow_enabled = true; spot.shadow_bias = 0.03; spot.shadow_normal_bias = 1.0; spot.light_size = 0.025; spot.light_projector = load("res://textures/faisceau.png"); spot.light_volumetric_fog_energy = 0.16; spot.shadow_caster_mask = 0xFFFFF & ~corps.couche; spot.visible = false; add_child(spot)
 	_rebond = OmniLight3D.new(); _rebond.top_level = true; _rebond.omni_range = 10.0; _rebond.light_specular = 0.0; _rebond.light_volumetric_fog_energy = 0.05; _rebond.shadow_enabled = true; _rebond.omni_shadow_mode = OmniLight3D.SHADOW_DUAL_PARABOLOID; _rebond.visible = false; add_child(_rebond)
 	_fuite = OmniLight3D.new(); _fuite.top_level = true; _fuite.omni_range = 2.4; _fuite.light_energy = 0.4; _fuite.light_color = t.teinte; _fuite.light_volumetric_fog_energy = 0.0; _fuite.visible = false; add_child(_fuite)   # ce que la tête de lampe laisse fuir sur les mains
-	_halo = MeshInstance3D.new(); _halo.top_level = true; var q := QuadMesh.new(); q.size = Vector2.ONE; _halo.mesh = q; _halo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; _halo_m = StandardMaterial3D.new(); _halo_m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; _halo_m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD; _halo_m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; _halo_m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED; _halo_m.billboard_keep_scale = true; _halo_m.albedo_texture = _lueur(); q.material = _halo_m; _halo.visible = false; add_child(_halo)
 	_placer_arme(0.0); corps.animer(0.0); _placer_zones()
 
 func _local(n: Node3D) -> Vector3: return n.position if n else Vector3(0, 0, -0.25)
+
+## L'éclat d'une torche dépend de l'œil qui la regarde : un par joueur devant l'écran.
+func _nouvel_halo() -> MeshInstance3D:
+	var h := MeshInstance3D.new(); h.top_level = true; var q := QuadMesh.new(); q.size = Vector2.ONE; h.mesh = q; h.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; var m := StandardMaterial3D.new(); m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD; m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED; m.billboard_keep_scale = true; m.albedo_texture = _lueur(); q.material = m; h.visible = false; add_child(h); _halos.append(h); return h
 
 static var _tex_lueur: GradientTexture2D
 static func _lueur() -> GradientTexture2D:
@@ -182,12 +185,13 @@ func _placer_arme(dt: float) -> void:
 	corps.arme_t = Transform3D(axe * rot, oeil + axe * o)
 
 func _placer_torche(_dt: float) -> void:
-	spot.visible = torche; _fuite.visible = torche; _rebond.visible = false; _halo.visible = false; rebond_force = 0.0
+	spot.visible = torche; _fuite.visible = torche; _rebond.visible = false; rebond_force = 0.0
 	for l in lentilles: l.emission_energy_multiplier = 14.0 if torche else 0.0
 	torche_pos = _mtorche.global_position if _mtorche else yeux()
 	if vivant:   # le faisceau vise ce que l'œil vise
 		var axe := visee(); var w := corps.arme_t.basis; var cible := yeux() - axe.z * 14.0; torche_dir = ((cible - torche_pos).normalized()).slerp(-w.z.normalized(), clampf(_descente * 0.8 + (0.6 if recharge_t >= 0.0 else 0.0) + _retrait * 0.4, 0, 1)).normalized()
 	else: torche_dir = -corps.arme.global_basis.z.normalized()
+	for h in _halos: h.visible = false
 	if not torche: return
 	spot.look_at_from_position(torche_pos, torche_pos + torche_dir, Vector3.UP if absf(torche_dir.y) < 0.98 else Vector3.RIGHT)
 	_fuite.global_position = torche_pos + torche_dir * 0.10 + Vector3(-0.06, 0.12, 0)
@@ -196,6 +200,9 @@ func _placer_torche(_dt: float) -> void:
 	if r:
 		var d: float = torche_pos.distance_to(r.position); rebond_force = clampf(1.15 - d / float(def.torche.portee), 0.1, 1.0); rebond_pos = r.position + r.normal * 0.35
 		_rebond.global_position = rebond_pos; _rebond.light_energy = 9.0 * rebond_force; _rebond.light_color = def.torche.teinte; _rebond.visible = true
-	var cam := get_viewport().get_camera_3d()
-	if cam and (self != Jeu.local or not vivant):
-		var v := cam.global_position - torche_pos; var f := maxf(0.0, torche_dir.dot(v.normalized())); _halo.visible = true; _halo.global_position = torche_pos + torche_dir * 0.12; _halo.scale = Vector3.ONE * (0.16 + 0.9 * pow(f, 6.0) + v.length() * 0.012); _halo_m.albedo_color = Color(def.torche.teinte, 1.0) * (0.35 + 1.7 * pow(f, 5.0))
+	var yeux_: Array = Jeu.vues.filter(func(j: Joueur) -> bool: return j.a != null).map(func(j: Joueur) -> Array: return [j.cam, j.couche, j.a])
+	if yeux_.is_empty(): yeux_ = [[get_viewport().get_camera_3d(), 1, null]]
+	for i in yeux_.size():
+		var cam: Camera3D = yeux_[i][0]
+		if cam == null or (yeux_[i][2] == self and vivant): continue
+		var h := _halos[i] if i < _halos.size() else _nouvel_halo(); var v := cam.global_position - torche_pos; var f := maxf(0.0, torche_dir.dot(v.normalized())); h.layers = yeux_[i][1]; h.visible = true; h.global_position = torche_pos + torche_dir * 0.12; h.scale = Vector3.ONE * (0.16 + 0.9 * pow(f, 6.0) + v.length() * 0.012); (h.mesh.surface_get_material(0) as StandardMaterial3D).albedo_color = Color(def.torche.teinte, 1.0) * (0.35 + 1.7 * pow(f, 5.0))

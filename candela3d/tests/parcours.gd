@@ -12,7 +12,7 @@ func touche(n: String, duree := 0.1) -> void:
 	for appui in [true, false]:
 		var e := InputEventAction.new(); e.action = n; e.pressed = appui; Input.parse_input_event(e); await att(duree)
 func _ready() -> void:
-	seed(5); var p: Principal = load("res://principal.tscn").instantiate(); add_child(p); await att(0.5)
+	seed(5); Jeu.joueurs = 1; var p: Principal = load("res://principal.tscn").instantiate(); add_child(p); await att(0.5)
 	Jeu.adversaires = 1; Jeu.difficulte = 0; Jeu.vue_dessus = false
 	var b := bouton(p, "ENTRER DANS LE NOIR"); ok(b != null, "le menu propose d'entrer"); if b == null: get_tree().quit(1); return
 	b.pressed.emit(); await att(3.6); ok(p.phase == Principal.Phase.JEU, "la manche commence après le décompte")

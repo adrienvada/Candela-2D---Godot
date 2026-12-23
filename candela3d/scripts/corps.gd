@@ -5,8 +5,8 @@ extends Node3D
 
 const COUCHES := 0x3FFC0     ## calques de rendu « acteurs » : un par personne, pour que sa torche ignore l'ombre de sa propre arme
 static var _suivante := 0
-var couche := 1 << 6
-const COUCHE_TETE := 4       ## calque « tête locale », caché à la caméra à la première personne
+var couche := 1 << 6; var couche_tete := 4
+const COUCHES_TETE := 4 | 8       ## calque « tête locale », caché à la caméra à la première personne
 
 var acteur: Acteur
 var arme: Node3D             ## modèle de l'arme, repère : canon vers -Z
@@ -80,7 +80,7 @@ static func _matiere(n: String, a: Acteur) -> StandardMaterial3D:
 
 ## À la première personne, la tête reste dans les ombres mais pas dans l'image.
 func cacher_tete(oui: bool) -> void:
-	for m in _tetes: m.layers = COUCHE_TETE if oui else couche
+	for m in _tetes: m.layers = couche_tete if oui else couche
 
 # --- outils de pose ---------------------------------------------------------
 static func _repere(d: Vector3, pole: Vector3) -> Basis:

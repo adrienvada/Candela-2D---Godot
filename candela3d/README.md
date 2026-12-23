@@ -24,6 +24,20 @@ $GODOT --path candela3d
 | Courir, s'accroupir, recharger | Maj, Ctrl ou C, R | L3, B, X |
 | Pause | Échap | Start |
 
+### À deux sur le même écran
+
+Dans le menu, JOUEURS : À DEUX. Chacun choisit sa classe et a sa moitié d'écran,
+avec sa propre vue (yeux ou dessus), contre 0 à 6 adversaires ; à 0, c'est un duel.
+
+- Joueur 1 : clavier et souris.
+- Joueur 2 : la manette. Sans manette : flèches pour avancer et tourner, Entrée
+  pour tirer, L torche, O vue, K recharger, P courir, J pas feutrés (positions
+  d'un clavier QWERTY ; le menu affiche les vraies touches). Le canon se lève alors
+  tout seul.
+- Avec deux manettes, le joueur 1 peut aussi prendre la première.
+
+L'écran d'un joueur abattu reste noir tant que l'autre vit : il le renseignerait.
+
 ## Règles
 
 Chacun pour soi, une seule vie par manche, premier à trois manches, contre un à
@@ -49,11 +63,15 @@ personnage voient. Murs et dos restent noirs.
 - `scripts/donnees.gd` : tout l'équilibrage (armes, classes, difficulté).
 - `scripts/lumiere.gd` : qui voit qui. L'image, l'œil de l'interface et les
   adversaires s'y réfèrent ; modifier l'un sans l'autre rend le jeu injuste.
+- `scripts/joueur.gd` et `scripts/hud.gd` : une paire par joueur devant l'écran ;
+  `Principal._installer()` monte une ou deux vues sur le même monde. Ce qui ne doit
+  se voir que d'un joueur va sur son calque (`Joueur.couche`).
 - `scripts/carte.gd` : le bâtiment. `scripts/bot.gd` : les adversaires.
 - `tests/` : `godot --headless --path candela3d --fixed-fps 60 res://tests/tests.tscn`
   joue les règles et un match entier (une minute, code de sortie 1 si échec).
   `res://tests/parcours.tscn` joue une partie avec les vraies touches, du menu à
   l'écran de fin.
+  `res://tests/duo.tscn` fait de même en écran partagé.
   `res://tests/photo.tscn -- <dossier>` écrit des images ; il faut une fenêtre.
 - `outils/` : les scripts qui ont produit modèles, sons et textures.
 
@@ -63,7 +81,7 @@ dans `Lumiere.nappe()`.
 
 ## Pas encore là
 
-Pas de multijoueur en ligne ni d'écran partagé. Une seule carte.
+Pas de multijoueur en ligne. Une seule carte.
 
 ## Origine des ressources
 

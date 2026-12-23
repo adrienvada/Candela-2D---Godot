@@ -41,10 +41,10 @@ func jouer(nom: String, pos: Vector3, db := 0.0, portee := 30.0, variantes := 0,
 	if s == null: return
 	var p := _pool[_i]; _i = (_i + 1) % _pool.size()
 	p.stream = s; p.volume_db = db; p.max_distance = portee; p.unit_size = clampf(portee * 0.16, 1.0, 9.0); p.pitch_scale = hauteur * randf_range(0.95, 1.05); p.global_position = pos
-	var cam := get_viewport().get_camera_3d(); p.bus = &"Salle"
-	if cam:
-		var o := Jeu.local.yeux() if Jeu.local and Jeu.local.vivant else cam.global_position
-		if o.distance_to(pos) > 0.8 and not Lumiere.libre(o, pos + Vector3.UP * 0.15): p.bus = &"Etouffe"
+	var oreilles: Array = Jeu.locaux().map(func(a: Acteur) -> Vector3: return a.yeux()); var cam := get_viewport().get_camera_3d()
+	if oreilles.is_empty() and cam: oreilles = [cam.global_position]
+	# Étouffé seulement si un mur le sépare de tous ceux qui écoutent
+	p.bus = &"Etouffe" if not oreilles.is_empty() and oreilles.all(func(o: Vector3) -> bool: return o.distance_to(pos) > 0.8 and not Lumiere.libre(o, pos + Vector3.UP * 0.15)) else &"Salle"
 	p.play()
 
 func plat(nom: String, db := 0.0, hauteur := 1.0) -> void:

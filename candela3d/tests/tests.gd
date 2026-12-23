@@ -14,7 +14,7 @@ func acteur(cl: StringName, pos: Vector3, vers: Vector3) -> Acteur:
 	var v := vers - pos; var a := p._acteur("T%d" % Jeu.acteurs.size(), cl, pos, atan2(-v.x, -v.z)); return a
 
 func _ready() -> void:
-	seed(5); p = (load("res://principal.tscn") as PackedScene).instantiate(); add_child(p); await pas(5)
+	seed(5); Jeu.joueurs = 1; p = (load("res://principal.tscn") as PackedScene).instantiate(); add_child(p); await pas(5)
 	var c := p.carte
 	# --- carte
 	var ref := c.point_au_hasard(7); var tout := true
